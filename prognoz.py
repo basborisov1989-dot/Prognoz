@@ -1,5 +1,6 @@
 import os
 import math
+import traceback
 import requests
 from datetime import datetime, timezone, timedelta
 
@@ -11,12 +12,12 @@ CHAT = os.environ.get("TG_CHAT", "")
 BASE_ODDS = "https://api.the-odds-api.com/v4"
 BASE_FD = "https://api.football-data.org/v4"
 
-HOURS = 12               # окно поиска: ближайшие N часов
-ODDS_MIN = 1.50          # коридор кэфов
+HOURS = 12
+ODDS_MIN = 1.50
 ODDS_MAX = 2.40
-TOP = 2                  # сколько лучших прогнозов на лигу
-EDGE_MIN = 1.10          # минимальное преимущество модели над букмекером
-FALLBACK_PROB_MIN = 0.60 # планка вероятности для лиг без статистики
+TOP = 2
+EDGE_MIN = 1.10
+FALLBACK_PROB_MIN = 0.60
 MAX_GOALS = 8
 
 LEAGUES = [
@@ -168,11 +169,10 @@ def model_prob(key, o, home_n, away_n, mx):
         n = norm_name(o["name"])
         if n == "draw":
             return p_draw(mx)
-        if match_team(n, {home_n: (1, 1), away_n: (1, 1)}):
-            if n == home_n:
-                return p_home(mx)
-            if n == away_n:
-                return p_away(mx)
+        if n == home_n:
+            return p_home(mx)
+        if n == away_n:
+            return p_away(mx)
         return None
     point = o.get("point")
     if point is None or float(point) == int(float(point)):
@@ -187,7 +187,7 @@ def model_prob(key, o, home_n, away_n, mx):
     return None
 
 
-def bet_label(key, o, home, away):
+def bet_label(key, o):
     if key == "h2h":
         return f"Победа: {o['name']}"
     if key == "totals":
@@ -196,125 +196,129 @@ def bet_label(key, o, home, away):
     return f"Фора {fmt_point(o.get('point'))} {o['name']}"
 
 
-now = datetime.now(timezone.utc)
-report = [f"📔 Дневник прогнозиста — прогон {now.strftime('%d.%m %H:%M')} UTC"]
-all_picks = []
-total = 0
-remains = "?"
+def main():
+    now = datetime.now(timezone.utc)
+    report = [f"📔 Дневник прогнозиста — прогон {now.strftime('%d.%m %H:%M')} UTC"]
+    all_picks = []
+    total = 0
+    remains = "?"
 
-for odds_key, label, fd_code in LEAGUES:
-    try:
-        r = requests.get(
-            f"{BASE_ODDS}/sports/{odds_key}/odds",
-            params={
-                "apiKey": ODDS_KEY,
-                "regions": "eu",
-                "markets": "h2h,totals,spreads",
-                "oddsFormat": "decimal",
-            },
-            timeout=30,
-        )
-        if r.status_code != 200:
-            report.append(f"⚠️ {label}: API вернул {r.status_code}")
-            continue
-        rem = r.headers.get("x-requests-remaining")
-        if rem is not None:
-            remains = rem
-        events = r.json()
-    except Exception as e:
-        report.append(f"⚠️ {label}: ошибка {e}")
-        continue
-
-    stats = None
-    if fd_code:
-        stats, err = fd_league_stats(fd_code)
-        if err:
-            report.append(f"⚠️ {label}: статистика недоступна ({err}) — по кэфам")
-            stats = None
-
-    in_window = 0
-    picks = []
-    for m in events:
+    for odds_key, label, fd_code in LEAGUES:
         try:
-            kick = datetime.fromisoformat(m["commence_time"].replace("Z", "+00:00"))
-        except Exception:
-            continue
-        if not (now <= kick <= now + timedelta(hours=HOURS)):
-            continue
-        in_window += 1
-        home = m.get("home_team") or "?"
-        away = m.get("away_team") or "?"
-        bookmakers = m.get("bookmakers") or []
-        if not bookmakers:
-            continue
-        markets = bookmakers[0].get("markets") or []
-
-        home_n, away_n = norm_name(home), norm_name(away)
-        mx = None
-        if stats:
-            eg = expected_goals(stats, home, away)
-            if eg:
-                mx = score_matrix(eg[0], eg[1])
-
-        cands = []
-        for mk in markets:
-            key = mk.get("key")
-            outcomes = mk.get("outcomes") or []
-            if not outcomes:
+            r = requests.get(
+                f"{BASE_ODDS}/sports/{odds_key}/odds",
+                params={
+                    "apiKey": ODDS_KEY,
+                    "regions": "eu",
+                    "markets": "h2h,totals,spreads",
+                    "oddsFormat": "decimal",
+                },
+                timeout=30,
+            )
+            if r.status_code != 200:
+                report.append(f"⚠️ {label}: API вернул {r.status_code}")
                 continue
-            if mx is not None:
-                for o in outcomes:
-                    price = o.get("price") or 0
-                    if not (ODDS_MIN <= price <= ODDS_MAX):
-                        continue
-                    mp = model_prob(key, o, home_n, away_n, mx)
-                    if mp is None:
-                        continue
-                    edge = mp * price
-                    if edge < EDGE_MIN:
-                        continue
-                    cands.append((edge, mp, price, bet_label(key, o, home, away), mp))
-            else:
-                prices = [o.get("price") or 0 for o in outcomes]
-                if min(prices) <= 0:
-                    continue
-                inv = [1 / p for p in prices]
-                s = sum(inv)
-                for o, iv in zip(outcomes, inv):
-                    price = o.get("price") or 0
-                    prob = iv / s
-                    if not (ODDS_MIN <= price <= ODDS_MAX):
-                        continue
-                    if prob < FALLBACK_PROB_MIN:
-                        continue
-                    cands.append((prob, prob, price, bet_label(key, o, home, away), None))
-
-        if not cands:
+            rem = r.headers.get("x-requests-remaining")
+            if rem is not None:
+                remains = rem
+            events = r.json()
+        except Exception as e:
+            report.append(f"⚠️ {label}: ошибка {e}")
             continue
-        start = kick.strftime("%d.%m %H:%M") + " UTC"
-        for edge, mp, price, bet, _ in cands:
-            if mp is not None:
-                tail = f"Кэф: {price} | По модели: {fmt_pct(mp)} (букмекер: {fmt_pct(1 / price)})"
-            else:
-                tail = f"Кэф: {price} | Вероятность: {fmt_pct(mp if mp else 0)}".replace("0%", "%") if False else f"Кэф: {price} | Вероятность: {fmt_pct(1 / price)}"
-            picks.append((edge,
-                f"⚽ {label}\n{home} — {away}\n{start}\nСтавка: {bet}\n{tail}\nПреимущество: {round((edge - 1) * 100)}%"))
 
-    picks.sort(key=lambda x: -x[0])
-    top = [p[1] for p in picks[:TOP]]
-    mode = "модель" if stats else "по кэфам"
-    report.append(f"{label}: матчей в окне {in_window}, прогнозов {len(top)} ({mode})")
-    all_picks.extend(top)
-    total += len(top)
+        stats = None
+        if fd_code:
+            stats, err = fd_league_stats(fd_code)
+            if err:
+                report.append(f"⚠️ {label}: статистика недоступна ({err}) — по кэфам")
+                stats = None
 
-report.append(f"Квота линий: осталось {remains}")
-report.append(f"Итого прогнозов: {total}")
+        in_window = 0
+        picks = []
+        for m in events:
+            try:
+                kick = datetime.fromisoformat(m["commence_time"].replace("Z", "+00:00"))
+            except Exception:
+                continue
+            if not (now <= kick <= now + timedelta(hours=HOURS)):
+                continue
+            in_window += 1
+            home = m.get("home_team") or "?"
+            away = m.get("away_team") or "?"
+            bookmakers = m.get("bookmakers") or []
+            if not bookmakers:
+                continue
+            markets = bookmakers[0].get("markets") or []
 
-send("\n".join(report))
-for p in all_picks:
-    send(p)
+            home_n, away_n = norm_name(home), norm_name(away)
+            mx = None
+            if stats:
+                eg = expected_goals(stats, home, away)
+                if eg:
+                    mx = score_matrix(eg[0], eg[1])
 
-print("\n".join(report))
-for p in all_picks:
-    print(p)
-                     
+            cands = []
+            for mk in markets:
+                key = mk.get("key")
+                outcomes = mk.get("outcomes") or []
+                if not outcomes:
+                    continue
+                if mx is not None:
+                    for o in outcomes:
+                        price = o.get("price") or 0
+                        if not (ODDS_MIN <= price <= ODDS_MAX):
+                            continue
+                        mp = model_prob(key, o, home_n, away_n, mx)
+                        if mp is None:
+                            continue
+                        edge = mp * price
+                        if edge < EDGE_MIN:
+                            continue
+                        cands.append((edge, mp, price, bet_label(key, o), True))
+                else:
+                    prices = [o.get("price") or 0 for o in outcomes]
+                    if not prices or min(prices) <= 0:
+                        continue
+                    inv = [1 / p for p in prices]
+                    s = sum(inv)
+                    for o, iv in zip(outcomes, inv):
+                        price = o.get("price") or 0
+                        prob = iv / s
+                        if not (ODDS_MIN <= price <= ODDS_MAX):
+                            continue
+                        if prob < FALLBACK_PROB_MIN:
+                            continue
+                        cands.append((prob, prob, price, bet_label(key, o), False))
+
+            if not cands:
+                continue
+            start = kick.strftime("%d.%m %H:%M") + " UTC"
+            for edge, mp, price, bet, from_model in cands:
+                if from_model:
+                    tail = f"Кэф: {price} | По модели: {fmt_pct(mp)} (у букмекера: {fmt_pct(1 / price)})"
+                else:
+                    tail = f"Кэф: {price} | Вероятность: {fmt_pct(mp)}"
+                picks.append((edge,
+                    f"⚽ {label}\n{home} — {away}\n{start}\nСтавка: {bet}\n{tail}\nПреимущество: {round((edge - 1) * 100)}%"))
+
+        picks.sort(key=lambda x: -x[0])
+        top = [p[1] for p in picks[:TOP]]
+        mode = "модель" if stats else "по кэфам"
+        report.append(f"{label}: матчей в окне {in_window}, прогнозов {len(top)} ({mode})")
+        all_picks.extend(top)
+        total += len(top)
+
+    report.append(f"Квота линий: осталось {remains}")
+    report.append(f"Итого прогнозов: {total}")
+
+    send("\n".join(report))
+    for p in all_picks:
+        send(p)
+
+
+try:
+    main()
+except Exception:
+    send("❌ Ошибка прогона:\n" + traceback.format_exc()[:3000])
+    raise
+               
