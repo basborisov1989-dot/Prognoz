@@ -10,8 +10,8 @@ from datetime import datetime, timedelta, timezone
 # ================= НАСТРОЙКИ =================
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY")
 FD_API_KEY   = os.environ.get("FOOTBALL_DATA_KEY")
-TG_TOKEN     = os.environ.get("TELEGRAM_TOKEN")
-TG_CHAT      = os.environ.get("TELEGRAM_CHAT_ID")
+TG_TOKEN     = os.environ.get("TG_TOKEN")
+TG_CHAT      = os.environ.get("TG_CHAT")
 
 HOURS = 24            # окно поиска матчей: сейчас + N часов
 ODDS_MIN = 1.50       # минимальный кэф
