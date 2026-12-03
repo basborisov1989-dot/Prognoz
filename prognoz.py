@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 # ================= НАСТРОЙКИ =================
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY")
-FD_API_KEY   = os.environ.get("FOOTBALL_DATA_KEY")
+FD_API_KEY   = os.environ.get("FD_API_KEY")
 TG_TOKEN     = os.environ.get("TG_TOKEN")
 TG_CHAT      = os.environ.get("TG_CHAT")
 
@@ -27,7 +27,7 @@ LEAGUES = [
     {"label": "Англия",   "odds": "soccer_epl",                "fd": "PL"},
     {"label": "Испания",  "odds": "soccer_spain_la_liga",      "fd": "PD"},
     {"label": "Италия",   "odds": "soccer_italy_serie_a",      "fd": "SA"},
-    {"label": "Германия", "odds": "soccer_germany_bundesliga", "fd": "B1"},
+    {"label": "Германия", "odds": "soccer_germany_bundesliga", "fd": "BL1"},
     {"label": "Франция",  "odds": "soccer_france_ligue_one",   "fd": "FL1"},
 ]
 
