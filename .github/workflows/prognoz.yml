@@ -1,9 +1,12 @@
 name: Дневник прогнозиста
+
 on:
-  push:
   schedule:
-    - cron: '0 3,15 * * *'   # 06:00 и 18:00 по Минску
-  workflow_dispatch:          # ручной запуск для теста
+    - cron: "0 */3 * * *"
+  push:
+    paths:
+      - "prognoz.py"
+  workflow_dispatch:
 
 jobs:
   run:
@@ -12,11 +15,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
       - run: pip install requests
       - run: python prognoz.py
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
+          FD_API_KEY: ${{ secrets.FD_API_KEY }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
           
