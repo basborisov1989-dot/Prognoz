@@ -1,0 +1,20 @@
+name: Дневник прогнозиста
+on:
+  schedule:
+    - cron: '0 3,15 * * *'   # 06:00 и 18:00 по Минску
+  workflow_dispatch:          # ручной запуск для теста
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - run: python prognoz.py
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
