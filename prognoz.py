@@ -1,6 +1,6 @@
 # Дневник прогнозиста — дневной скан матчей
 import os, requests
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 KEY = os.environ["ODDS_API_KEY"]
 TOKEN = os.environ["TELEGRAM_TOKEN"]
