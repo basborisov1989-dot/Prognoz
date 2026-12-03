@@ -316,6 +316,8 @@ def main():
         send(p)
 
 
+send("🚀 Прогон запущен — начинаю сбор данных")
+
 try:
     main()
 except Exception:
