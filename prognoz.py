@@ -12,7 +12,7 @@ CHAT = os.environ.get("TG_CHAT", "")
 BASE_ODDS = "https://api.the-odds-api.com/v4"
 BASE_FD = "https://api.football-data.org/v4"
 
-HOURS = 12
+HOURS = 24
 ODDS_MIN = 1.50
 ODDS_MAX = 2.40
 TOP = 2
