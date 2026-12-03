@@ -27,14 +27,23 @@ ODDS_MAX = 2.00   # не берём кэфы выше этой планки
 TOP = 3           # сколько лучших матчей показывать на лигу
 
 def send(text):
-    try:
-        requests.post(
-            f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-            json={"chat_id": CHAT, "text": text},
-            timeout=15,
-        )
-    except Exception as e:
-        print("TG error:", e)
+    chunks = [text[i:i + 3500] for i in range(0, len(text), 3500)]
+    for ch in chunks:
+        try:
+            r = requests.post(
+                f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+                json={"chat_id": CHAT, "text": ch},
+                timeout=15,
+            )
+            if r.status_code != 200:
+                requests.post(
+                    f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+                    json={"chat_id": CHAT, "text": "Ошибка отправки: " + r.text[:300]},
+                    timeout=15,
+                )
+        except Exception as e:
+            print("TG error:", e)
+
 
 def best_pick(outs):
     prices = [o.get("price") or 0 for o in outs]
